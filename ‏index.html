@@ -4209,6 +4209,118 @@
     bindBannerSwipeGestures();
     renderAll();
     navigateTo('home');
+    <!-- قسم ربط وجلب طلبات Google Sheets -->
+<div id="wael-sheets-orders-box" style="margin-top:20px;padding:16px;border:1px solid #d0d7de;border-radius:12px;background:#ffffff;">
+  <h3 style="margin-top:0;">جلب الطلبات من قاعدة بيانات Google Sheets</h3>
+
+  <label for="waelAdminKeyInput" style="display:block;margin-bottom:6px;font-weight:600;">
+    مفتاح الإدارة (STORE_ADMIN_API_KEY)
+  </label>
+  <input
+    id="waelAdminKeyInput"
+    type="password"
+    placeholder="الصق مفتاح الإدارة هنا"
+    style="width:100%;padding:10px;border:1px solid #ccc;border-radius:8px;margin-bottom:10px;box-sizing:border-box;"
+  />
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+    <button type="button" onclick="waelSaveAdminKey()" style="padding:10px 14px;border:none;border-radius:8px;background:#1f2328;color:#fff;cursor:pointer;">
+      حفظ المفتاح للجلسة
+    </button>
+    <button type="button" onclick="waelFetchOrdersFromSheet()" style="padding:10px 14px;border:none;border-radius:8px;background:#0969da;color:#fff;cursor:pointer;">
+      جلب الطلبات
+    </button>
+  </div>
+
+  <div id="waelSheetsStatus" style="font-size:14px;margin-bottom:10px;color:#333;"></div>
+  <div id="waelFetchedOrdersContainer" style="overflow-x:auto;"></div>
+</div>
+
+<script>
+const WAEL_SHEET_ENDPOINT =
+  (typeof WAEL_DATABASE_API !== 'undefined' && WAEL_DATABASE_API)
+    ? WAEL_DATABASE_API
+    : 'https://script.google.com/macros/s/AKfycbyT578xFNpiQnzgo8rimFiMYdDeP0ZaIXeDHdCg_fP2MsuKp3gtSS2FVCKDYhig4bSw/exec';
+
+function waelSaveAdminKey() {
+  const input = document.getElementById('waelAdminKeyInput');
+  const status = document.getElementById('waelSheetsStatus');
+  const key = (input?.value || '').trim();
+  if (!key) {
+    status.textContent = 'يرجى إدخال مفتاح الإدارة أولاً.';
+    return;
+  }
+  sessionStorage.setItem('WAEL_ADMIN_KEY', key);
+  status.textContent = 'تم حفظ مفتاح الإدارة لهذه الجلسة.';
+}
+
+async function waelFetchOrdersFromSheet() {
+  const input = document.getElementById('waelAdminKeyInput');
+  const status = document.getElementById('waelSheetsStatus');
+  const container = document.getElementById('waelFetchedOrdersContainer');
+
+  const adminKey = ((input?.value || '').trim()) || sessionStorage.getItem('WAEL_ADMIN_KEY') || '';
+  if (!adminKey) {
+    status.textContent = 'أدخل مفتاح الإدارة ثم اضغط جلب الطلبات.';
+    return;
+  }
+
+  status.textContent = 'جاري جلب الطلبات من قاعدة البيانات...';
+  container.innerHTML = '';
+
+  try {
+    const response = await fetch(WAEL_SHEET_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'listOrders',
+        adminKey: adminKey
+      })
+    });
+
+    const data = await response.json();
+    const orders = Array.isArray(data)
+      ? data
+      : (data.orders || data.data || data.rows || []);
+
+    if (!Array.isArray(orders) || orders.length === 0) {
+      status.textContent = 'تم الاتصال بنجاح، ولا توجد طلبات معروضة أو تحقق من اسم الإجراء في السكربت.';
+      return;
+    }
+
+    status.textContent = `تم جلب ${orders.length} طلب بنجاح.`;
+    const headers = Object.keys(orders[0]);
+
+    let tableHtml = '<table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr>';
+    headers.forEach((h) => {
+      tableHtml += `<th style="border:1px solid #d0d7de;padding:8px;background:#f6f8fa;text-align:right;">${h}</th>`;
+    });
+    tableHtml += '</tr></thead><tbody>';
+
+    orders.forEach((row) => {
+      tableHtml += '<tr>';
+      headers.forEach((h) => {
+        const val = typeof row[h] === 'object' && row[h] !== null ? JSON.stringify(row[h]) : (row[h] ?? '');
+        tableHtml += `<td style="border:1px solid #d0d7de;padding:8px;text-align:right;">${val}</td>`;
+      });
+      tableHtml += '</tr>';
+    });
+
+    tableHtml += '</tbody></table>';
+    container.innerHTML = tableHtml;
+  } catch (err) {
+    status.textContent = `تعذر جلب الطلبات: ${err.message || err}`;
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  const saved = sessionStorage.getItem('WAEL_ADMIN_KEY');
+  const input = document.getElementById('waelAdminKeyInput');
+  if (saved && input) {
+    input.value = saved;
+  }
+});
+</script>
   </script>
 </body>
 </html>
